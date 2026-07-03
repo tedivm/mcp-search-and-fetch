@@ -1,6 +1,6 @@
 # Simple MCP Search and Fetch
 
-Self-hosted [Firecrawl](https://github.com/firecrawl/firecrawl) with [Firecrawl MCP](https://github.com/firecrawl/firecrawl-mcp-server) and [Serper MCP](https://github.com/hightemp/go_serper_mcp_server) servers, all orchestrated via Docker Compose.
+Self-hosted [Firecrawl](https://github.com/firecrawl/firecrawl) with [Firecrawl MCP](https://github.com/firecrawl/firecrawl-mcp-server), all orchestrated via Docker Compose.
 
 ## Architecture
 
@@ -17,10 +17,9 @@ flowchart LR
         rd["redis<br/>port 6379"]
         rm["rabbitmq<br/>port 5672"]
         pg["nuq-postgres<br/>port 5432"]
-        smc["serper-mcp<br/>port 8894<br/>(SSE)"]
     end
 
-    ext["serper.dev"]
+    ext["DuckDuckGo"]
 
     client -- "http://server:8080/mcp" --> fmc
     fmc --> fc
@@ -28,60 +27,53 @@ flowchart LR
     fc --> rd
     fc --> rm
     fc --> pg
-    client -- "http://server:8894/sse" --> smc
-    smc --> ext
+    fc --> ext
 ```
 
 ## Services
 
 | Service              | Port       | Description                            |
 | -------------------- | ---------- | -------------------------------------- |
-| `firecrawl` | 3002 (configurable) | Firecrawl API |
+| `firecrawl` | 3002 (configurable) | Firecrawl API (includes search via DuckDuckGo) |
 | `playwright-service` | (internal) | Browser scraping microservice          |
 | `redis`              | (internal) | Cache / rate limiting                  |
 | `rabbitmq`           | (internal) | Message queue                          |
 | `nuq-postgres`       | (internal) | Database                               |
 | `firecrawl-mcp`      | 8080       | Firecrawl MCP server (HTTP streamable) |
-| `serper-mcp`         | 8894       | Serper MCP server (SSE)                |
 
 ## Prerequisites
 
 - Docker Compose
 - At least 8 GB RAM (16 GB recommended)
-- A [Serper](https://serper.dev) API key (for Google Search)
 
 ## Quick Start
 
 1. **Create your `.env` file:**
 
-   ```bash
-   cp .env.example .env
-   ```
+    ```bash
+    cp .env.example .env
+    ```
 
 2. **Edit `.env`** and set at minimum:
-   - `SERPER_API_KEY` — your Serper API key from <https://serper.dev>
    - `BULL_AUTH_KEY` — change from `CHANGEME` to a secure value
 
 3. **Build and start:**
 
-   ```bash
-   docker compose up --build
-   ```
+    ```bash
+    docker compose up --build
+    ```
 
-   First run will pull images and build the two MCP Dockerfiles. Subsequent runs are faster.
+    First run will pull images. Subsequent runs are faster.
 
 4. **Verify:**
 
-   ```bash
-   # Firecrawl API
-   curl http://localhost:3002
+    ```bash
+    # Firecrawl API
+    curl http://localhost:3002
 
-   # Firecrawl MCP (HTTP streamable)
-   curl -H "Accept: application/json, text/event-stream" http://localhost:8080/mcp
-
-   # Serper MCP (SSE)
-   curl http://localhost:8894/sse
-   ```
+    # Firecrawl MCP (HTTP streamable)
+    curl -H "Accept: application/json, text/event-stream" http://localhost:8080/mcp
+    ```
 
 ## MCP Client Configuration
 
@@ -94,9 +86,6 @@ Add to `.cursor/mcp.json`:
   "mcpServers": {
     "firecrawl": {
       "url": "http://<server-ip>:8080/mcp"
-    },
-    "serper": {
-      "url": "http://<server-ip>:8894/sse"
     }
   }
 }
@@ -116,10 +105,6 @@ Add to `claude_desktop_config.json`:
         "Accept: application/json, text/event-stream",
         "http://<server-ip>:8080/mcp"
       ]
-    },
-    "serper": {
-      "command": "curl",
-      "args": ["http://<server-ip>:8894/sse"]
     }
   }
 }
@@ -138,7 +123,6 @@ All settings are controlled via `.env`. See `.env.example` for the full list of 
 | **Database**         | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`                         |
 | **Workers**          | `NUM_WORKERS_PER_QUEUE`, `CRAWL_CONCURRENT_REQUESTS`, `MAX_CONCURRENT_JOBS` |
 | **Firecrawl MCP**    | `FIRECRAWL_API_URL`, `FIRECRAWL_API_KEY`                                    |
-| **Serper MCP**       | `SERPER_API_KEY`                                                            |
 | **AI (optional)**    | `OPENAI_API_KEY`, `OLLAMA_BASE_URL`, `MODEL_NAME`                           |
 | **Proxy (optional)** | `PROXY_SERVER`, `PROXY_USERNAME`, `PROXY_PASSWORD`                          |
 
