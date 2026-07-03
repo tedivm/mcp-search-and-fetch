@@ -7,6 +7,7 @@ services:
 
   playwright-service:
     image: ghcr.io/firecrawl/playwright-service:${PLAYWRIGHT_IMAGE_TAG:-latest}
+    restart: unless-stopped
     environment:
       PORT: 3000
       PROXY_SERVER: ${PROXY_SERVER}
@@ -72,8 +73,6 @@ services:
         condition: service_started
       rabbitmq:
         condition: service_healthy
-    ports:
-      - "${FIRECRAWL_API_PORT:-3002}:${INTERNAL_PORT:-3002}"
     command: node dist/src/harness.js --start-docker
     restart: unless-stopped
     logging:
@@ -85,6 +84,7 @@ services:
 
   redis:
     image: redis:alpine
+    restart: unless-stopped
     networks:
       - backend
     command: redis-server --bind 0.0.0.0
@@ -99,6 +99,7 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
+    restart: unless-stopped
     networks:
       - backend
     command: rabbitmq-server
@@ -117,6 +118,7 @@ services:
 
   nuq-postgres:
     image: ghcr.io/firecrawl/nuq-postgres:${NUQ_POSTGRES_IMAGE_TAG:-latest}
+    restart: unless-stopped
     platform: linux/amd64
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -138,21 +140,20 @@ services:
   # ============================================================
 
   firecrawl-mcp:
-    build:
-      context: .
-      dockerfile: Dockerfile.firecrawl-mcp
+    image: ghcr.io/firecrawl/firecrawl-mcp-server:${FIRECRAWL_MCP_IMAGE_TAG:-latest}
+    platform: linux/amd64
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/mcp-entrypoint.sh"]
+    volumes:
+      - ./gateway/firecrawl-mcp-entrypoint.sh:/mcp-entrypoint.sh:ro
     networks:
       - backend
     environment:
       FIRECRAWL_API_URL: ${FIRECRAWL_API_URL:-http://firecrawl:3002}
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
       HTTP_STREAMABLE_SERVER: "true"
-      PORT: 3000
-      HOST: "0.0.0.0"
     depends_on:
       - firecrawl
-    ports:
-      - "${FIRECRAWL_MCP_PORT:-8080}:8080"
     logging:
       driver: "json-file"
       options:
@@ -160,16 +161,24 @@ services:
         max-file: "2"
         compress: "true"
 
-  serper-mcp:
-    build:
-      context: .
-      dockerfile: Dockerfile.serper-mcp
+  gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/gateway/entrypoint.sh"]
+    volumes:
+      - ./gateway:/gateway:ro
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    tmpfs:
+      - /usr/share/nginx/html
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+    ports:
+      - "${GATEWAY_PORT:-80}:80"
+    depends_on:
+      - firecrawl
+      - firecrawl-mcp
     networks:
       - backend
-    environment:
-      SERPER_API_KEY: ${SERPER_API_KEY}
-    ports:
-      - "${SERPER_MCP_PORT:-8894}:8894"
     logging:
       driver: "json-file"
       options:
